@@ -1,0 +1,190 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <title>Thymio Vision & Voice</title>
+    <style>
+      body { font-family: 'Segoe UI', sans-serif; margin: 0; background: #eef2f5; color: #333; }
+      h1 { background: #333; color: #fff; padding: 20px; margin: 0; text-align: center; }
+
+      .main-layout {
+        display: flex;
+        padding: 20px;
+        gap: 20px;
+        flex-wrap: wrap;
+        justify-content: center;
+      }
+
+      /* Video */
+      .video-card {
+        background: #000;
+        border-radius: 12px;
+        overflow: hidden;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+        flex: 1 1 600px;
+        max-width: 800px;
+        min-height: 480px;
+        display: flex; align-items: center; justify-content: center;
+      }
+
+      /* Sidebar */
+      .sidebar {
+        flex: 1 1 300px;
+        max-width: 400px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      .card {
+        background: white;
+        padding: 20px;
+        border-radius: 12px;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+      }
+
+      /* Mic */
+      .mic-header { font-size: 0.85em; color: #888; text-transform: uppercase; font-weight: bold; }
+      .mic-content { font-size: 1.4em; color: #2c3e50; font-weight: 700; margin-top: 10px; border-left: 5px solid #e74c3c; padding-left: 15px; min-height: 1.5em;}
+
+      /* Objects */
+      .obj-item {
+        display: flex; justify-content: space-between; align-items: center;
+        padding: 12px 0; border-bottom: 1px solid #f0f0f0;
+      }
+      .obj-item:last-child { border-bottom: none; }
+      .obj-name { font-weight: 600; color: #2980b9; }
+      .obj-badge { background: #ecf0f1; padding: 4px 8px; border-radius: 6px; font-size: 0.85em; color: #7f8c8d; }
+
+      /* Follow target */
+      .target-box {
+        font-size: 1.1em;
+        padding: 14px;
+        border-radius: 10px;
+        background: #ecf0f1;
+        text-align: center;
+        font-weight: bold;
+        transition: 0.3s;
+      }
+
+      .target-active {
+        background: #2ecc71;
+        color: white;
+        animation: pulse 1s infinite alternate;
+      }
+
+      .target-none {
+        background: #e74c3c;
+        color: white;
+      }
+
+      @keyframes pulse {
+        from { transform: scale(1); }
+        to { transform: scale(1.02); }
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Thymio Dashboard</h1>
+
+    <div class="main-layout">
+
+      <div class="video-card">
+        <img src="/video_feed" width="100%" alt="A aguardar câmara...">
+      </div>
+
+      <div class="sidebar">
+
+        <div class="card">
+          <div class="mic-header">Microfone (Último Comando)</div>
+          <div class="mic-content" id="mic-display">...</div>
+        </div>
+
+        <div class="card">
+          <div class="mic-header">Target de Seguimento</div>
+          <div class="target-box" id="target-display">Nenhum</div>
+        </div>
+
+        <div class="card">
+          <div class="mic-header">Objetos Detetados (YOLO)</div>
+          <div id="obj-list">
+            <div style="color:#ccc; padding:10px;">A procurar...</div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <script>
+      async function refreshData() {
+        try {
+          const res = await fetch('/data');
+          const data = await res.json();
+
+          // 1. Voice
+          document.getElementById('mic-display').innerText = `"${data.voice_text}"`;
+
+          // 2. Target
+          const tgt = document.getElementById('target-display');
+          const t = data.follow_target;
+
+          if (t && (t.label || t.color)) {
+            tgt.className = 'target-box target-active';
+            tgt.innerText = `🎯 ${t.color || ''} ${t.label || ''}`.trim();
+          } else {
+            tgt.className = 'target-box target-none';
+            tgt.innerText = 'Nenhum Target';
+          }
+
+          // 3. Objects
+          const list = document.getElementById('obj-list');
+          if (!data.objects || data.objects.length === 0) {
+            list.innerHTML = '<div style="color:#ccc; padding:10px;">Nenhum objeto visível</div>';
+          } else {
+            list.innerHTML = '';
+            data.objects.forEach(obj => {
+                const div = document.createElement('div');
+                div.className = 'obj-item';
+
+                div.innerHTML = `
+                    <div>
+                        <span class="obj-name">${obj.label} 
+                            <small style="color:#555">(${obj.color || "?"})</small>
+                        </span>
+                        <span class="obj-badge">${Math.round(obj.confidence * 100)}%</span>
+                    </div>
+                    <button style="
+                        margin-top:6px;
+                        padding:4px 10px;
+                        font-size:13px;
+                        cursor:pointer;
+                        background:#2d89ef;
+                        color:white;
+                        border:none;
+                        border-radius:6px;
+                    " onclick='followObject("${obj.label}", "${obj.color}")'>
+                        ▶ Follow
+                    </button>
+                `;
+
+                list.appendChild(div);
+            });
+          }
+
+        } catch (e) {
+          console.log("Erro ao atualizar:", e);
+        }
+      }
+
+      async function followObject(label, color) {
+          await fetch('/set_target', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ label: label, color: color })
+          });
+      }
+
+      setInterval(refreshData, 500);
+    </script>
+  </body>
+</html>
